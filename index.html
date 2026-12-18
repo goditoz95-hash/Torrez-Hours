@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Datorres Horas</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14202b;--muted:#5d6b78;--line:#d8dee4;--pri:#0f5ea8;--pri2:#0b4a86;--ok:#1b7f3b;--warn:#b25e00;--bad:#b42318}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;padding-bottom:84px}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 14px;position:sticky;top:0;z-index:5}
+.wrap{max-width:760px;margin:0 auto}
+header .t{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+header b.n{font-size:18px}header .s{color:var(--muted);font-size:13px}
+.pbar{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.pbar .d{font-size:13px;color:var(--muted)}.pbar .d b{color:var(--ink)}
+.stp{display:flex;align-items:center;gap:4px}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}button.pri:active{background:var(--pri2)}
+button.sm{min-height:36px;padding:6px 10px;font-size:14px}button.dng{color:var(--bad);border-color:#e7b7b1}
+button:disabled{opacity:.5}
+main{padding:12px 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.emp .nm{font-weight:600}.emp .meta{color:var(--muted);font-size:13px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+input,select{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;min-height:44px;color:var(--ink)}
+input[type=number]{text-align:right}
+.full{grid-column:1/-1}
+.pill{display:inline-block;font-size:12px;border-radius:99px;padding:2px 8px;background:#e8eef4;color:var(--muted)}
+.pill.ok{background:#e1f3e7;color:var(--ok)}.pill.warn{background:#fdecd2;color:var(--warn)}.pill.bad{background:#fbe3e0;color:var(--bad)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:6}
+nav .in{max-width:760px;margin:0 auto;display:flex;gap:8px}
+nav button{flex:1}nav button.on{background:#e6f0fa;border-color:var(--pri);color:var(--pri);font-weight:600}
+h2{font-size:17px;margin:14px 0 8px}
+.hint{color:var(--muted);font-size:13px;margin:6px 0}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet .in{background:var(--card);width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
+@media(min-width:700px){.sheet{align-items:center}.sheet .in{border-radius:16px}}
+textarea{width:100%;font:13px/1.35 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:200px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btns button{flex:1;min-width:140px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#14202b;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;max-width:90%}
+.lang{font-size:13px;padding:4px 10px;min-height:32px}
+</style></head><body>
+<div id="app"></div>
+<script>
+// ===== Datorres Horas: captura de horas por compañía y envío por WhatsApp =====
+// Los datos de la empresa y sus empleados vienen de la app de nómina (archivo/enlace). Todo se guarda solo en este teléfono o computadora.
+let LANG = localStorage.getItem('dh-lang') || 'es';
+const T = (es, en) => LANG === 'en' ? en : es;
+const esc = v => String(v==null?'':v).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = s => document.querySelector(s);
+const FREQS = ['WEEKLY','BIWEEKLY','SEMIMONTHLY','MONTHLY'];
+const FLABEL = () => ({WEEKLY:T('Semanal','Weekly'),BIWEEKLY:T('Cada dos semanas','Biweekly'),SEMIMONTHLY:T('Dos veces al mes','Semimonthly'),MONTHLY:T('Mensual','Monthly')});
+const normFreq = f => { f = String(f||'').toUpperCase().replace(/[\s-]/g,''); return FREQS.includes(f) ? f : 'BIWEEKLY'; };
+const money = n => '$' + (+n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fdate = s => s ? s.slice(5,7)+'/'+s.slice(8,10)+'/'+s.slice(0,4) : '';
+const todayISO = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const fmtPhone = s => { const raw=String(s==null?'':s).trim(); let d=raw.replace(/\D/g,''); if(d.length===11&&d[0]==='1') d=d.slice(1); return d.length===10 ? `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}` : raw; };
+
+// ----- periodos (misma lógica que la app de nómina) -----
+const D = (y,m,d) => new Date(Date.UTC(y,m,d));
+const iso = dt => dt.toISOString().slice(0,10);
+const addDays = (dt,n) => new Date(dt.getTime()+n*86400000);
+const firstFriday = year => { const j = D(year,0,1); return addDays(j, (5 - j.getUTCDay() + 7) % 7); };
+function periodInfo(freq, n, year){
+  freq = normFreq(freq); let s,e,p;
+  if (freq==='WEEKLY'){ p = addDays(firstFriday(year), 7*(n-1)); e = addDays(p,-5); s = addDays(e,-6); }
+  else if (freq==='BIWEEKLY'){ p = addDays(firstFriday(year), 14*(n-1)); e = addDays(p,-5); s = addDays(e,-13); }
+  else if (freq==='SEMIMONTHLY'){ const m = Math.floor((n-2)/2)+1; if (n%2===0){ s = D(year,m-1,1); e = D(year,m-1,15); p = D(year,m-1,20); } else { s = D(year,m-1,16); e = D(year,m,0); p = D(year,m,5); } }
+  else { s = D(year,n-2,1); e = D(year,n-1,0); p = addDays(e,1); }
+  return {n, start:iso(s), end:iso(e), payday:iso(p)};
+}
+const maxPeriods = f => { f=normFreq(f); return f==='WEEKLY'?53:f==='BIWEEKLY'?27:f==='SEMIMONTHLY'?25:12; };
+function currentPeriod(freq){
+  freq = normFreq(freq); const now = new Date(), t = D(now.getFullYear(), now.getMonth(), now.getDate()), y = t.getUTCFullYear(), ti = iso(t);
+  if (freq==='MONTHLY') return {n:t.getUTCMonth()+1, year:y};
+  if (freq==='SEMIMONTHLY'){ let best=1; for (let n=1;n<=25;n++) if (periodInfo(freq,n,y).start <= ti) best=n; return {n:best, year:y}; }
+  let best = null; for (const yy of [y-1,y]) for (let n=1;n<=maxPeriods(freq);n++){ const pi = periodInfo(freq,n,yy); if (pi.end <= ti && (!best || pi.end > best.end)) best = {n, year:yy, end:pi.end}; }
+  return {n:best.n, year:best.year};
+}
+
+// ----- almacenamiento -----
+const EDIT_F = ['first','mid','last','sh','rate','addr','city','st','zip','phone','cell','email','status','ex','exSt','xFed','xSt'];
+const EXS = ['Exempt',0,1,2,3,4,5,6,7,8,9,10];
+const LBL = k => ({first:T('Nombre','First name'),mid:T('Segundo nombre','Middle name'),last:T('Apellidos','Last name'),sh:T('Tipo de pago','Pay type'),rate:T('Tarifa/salario','Rate/salary'),addr:T('Dirección','Address'),city:T('Ciudad','City'),st:T('Estado','State'),zip:'Zip',phone:T('Teléfono','Phone'),cell:T('Celular','Cell'),email:'Email',status:T('Estado civil','Filing status'),ex:T('Exenciones federal','Federal exemptions'),exSt:T('Exenciones estado','State exemptions'),xFed:T('Retención federal extra','Extra federal'),xSt:T('Retención estado extra','Extra state')}[k]||k);
+let ST = null, UI = {view:'hrs', edit:null, sheet:null};
+const dk = key => 'dh-data-' + key;
+const keys = () => { try{ return JSON.parse(localStorage.getItem('dh-keys')||'[]'); }catch(e){ return []; } };
+function save(){ if(!ST) return; try{ localStorage.setItem(dk(ST.key), JSON.stringify(ST)); const k = keys(); if(!k.includes(ST.key)){ k.push(ST.key); localStorage.setItem('dh-keys', JSON.stringify(k)); } localStorage.setItem('dh-cur', ST.key); }catch(e){ toast(T('No se pudo guardar en este dispositivo.','Could not save on this device.')); } }
+function loadKey(key){ try{ const s = JSON.parse(localStorage.getItem(dk(key))); if(s && s.roster){ ST = s; localStorage.setItem('dh-cur', key); return true; } }catch(e){} return false; }
+const fullName = e => [e.first,e.mid,e.last].filter(Boolean).join(' ') || e.name || '';
+const clone = o => JSON.parse(JSON.stringify(o));
+function startRoster(r){
+  if(!r || r.a!=='datorres-horas-roster' || !r.comp || !Array.isArray(r.emps)) throw new Error(T('Este archivo no es de Datorres Horas.','This file is not a Datorres Horas file.'));
+  const key = r.comp.id + '|' + normFreq(r.freq), old = (()=>{ try{ return JSON.parse(localStorage.getItem(dk(key))); }catch(e){ return null; } })();
+  const cp = currentPeriod(r.freq);
+  ST = {key, roster:r, emps:clone(r.emps).map(e=>Object.assign(e,{name:fullName(e)})), base:clone(r.emps), n:(old&&old.n)||cp.n, y:(old&&old.y)||cp.year, inp:(old&&old.inp)||{}, sent:(old&&old.sent)||{}, msgs:(old&&old.msgs)||{}, seq:(old&&old.seq)||0};
+  ST.base.forEach(e=>e.name=fullName(e)); save();
+}
+async function inflate(b64){ const bin = atob(b64.replace(/-/g,'+').replace(/_/g,'/')), u = Uint8Array.from(bin, c=>c.charCodeAt(0)); return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+async function boot(){
+  // enlace con la empresa dentro: #r=... (la 'z' del principio = comprimido). Los datos viajan en el enlace, no se suben a ningún servidor.
+  const m = /[#&]r=(z?)([A-Za-z0-9_-]+)/.exec(location.hash);
+  if(m){ try{ startRoster(JSON.parse(m[1] ? await inflate(m[2]) : dec(m[2]))); history.replaceState(null,'',location.pathname+location.search); }catch(e){ toast(T('El enlace no se pudo leer; pide uno nuevo a la oficina.','The link could not be read; ask the office for a new one.')); } }
+  else if(window.EMBED_ROSTER){ try{ const r = window.EMBED_ROSTER, key = r.comp.id+'|'+normFreq(r.freq); if(!loadKey(key) || ST.roster.stamp!==r.stamp) startRoster(r); }catch(e){ toast(e.message); } }
+  else if(!loadKey(localStorage.getItem('dh-cur')||'')) ST = null;
+  render();
+}
+const enc = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec = b => decodeURIComponent(escape(atob(b.replace(/-/g,'+').replace(/_/g,'/'))));
+
+// ----- vistas -----
+function toast(m){ document.querySelectorAll('.toast').forEach(x=>x.remove()); const t=document.createElement('div'); t.className='toast'; t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),4000); }
+const active = () => ST.emps.filter(e=>!e._gone);
+const isSal = e => String(e.sh||'').toUpperCase()==='SALARY';
+const inpOf = id => { const k = ST.n+'-'+ST.y; ST.inp[k] = ST.inp[k]||{}; return ST.inp[k][id] = ST.inp[k][id]||{}; };
+const hasExtra = i => i && (+i.v||+i.l||+i.b||+i.o);
+function render(){
+  const root = $('#app');
+  if(!ST){ root.innerHTML = loadScreen(); return; }
+  const c = ST.roster.comp, info = periodInfo(ST.roster.freq, ST.n, ST.y), sentAt = ST.sent[ST.n+'-'+ST.y];
+  const addr = [c.addr, [c.city,c.st,c.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  root.innerHTML = `<header><div class="wrap"><div class="t"><div><b class="n">${esc(c.name)}</b><div class="s">${esc(addr)}${c.phone?' · '+esc(fmtPhone(c.phone)):''}</div></div>
+    <div style="display:flex;gap:6px"><button class="lang" data-a="lang">${LANG==='en'?'ES':'EN'}</button><button class="lang" data-a="menu">⋯</button></div></div>
+    <div class="pbar"><div class="stp"><button class="sm" data-a="pstep" data-d="-1" aria-label="${T('Periodo anterior','Previous period')}">‹</button><b>${T('Periodo','Period')} ${ST.n}</b><button class="sm" data-a="pstep" data-d="1" aria-label="${T('Periodo siguiente','Next period')}">›</button></div>
+    <div class="d">${T('Del','From')} <b>${fdate(info.start)}</b> ${T('al','to')} <b>${fdate(info.end)}</b> · ${T('Pago','Pay')} <b>${fdate(info.payday)}</b></div>
+    ${sentAt?`<span class="pill ok">${T('Enviado','Sent')} ${new Date(sentAt).toLocaleDateString()}</span>`:''}</div></div></header>
+    <main><div class="wrap">${UI.view==='emp'?(UI.edit?editView():empView()):hrsView()}</div></main>
+    <nav><div class="in"><button class="${UI.view==='hrs'?'on':''}" data-a="view" data-v="hrs">${T('Horas','Hours')}</button><button class="${UI.view==='emp'?'on':''}" data-a="view" data-v="emp">${T('Empleados','Employees')}</button></div></nav>${UI.sheet||''}`;
+}
+function loadScreen(){
+  const ks = keys();
+  return `<main><div class="wrap"><div class="card"><h2 style="margin-top:0">Datorres Horas</h2>
+   <p>${T('Carga el archivo de tu empresa que te mandó la oficina de nómina (termina en .json), o abre el enlace que te enviaron.','Load your company file from the payroll office (ends in .json), or open the link they sent you.')}</p>
+   <input type="file" id="rf" accept=".json,application/json"><div class="hint">${T('También puedes pegar el código aquí:','You can also paste the code here:')}</div><textarea id="rp" style="min-height:80px"></textarea>
+   <div class="btns"><button class="pri" data-a="loadpaste">${T('Cargar','Load')}</button></div></div>
+   ${ks.length?`<div class="card"><b>${T('Empresas guardadas en este dispositivo','Companies saved on this device')}</b>${ks.map(k=>{ let n=k; try{ n = JSON.parse(localStorage.getItem(dk(k))).roster.comp.name; }catch(e){} return `<div class="row" style="margin-top:8px"><span>${esc(n)}</span><button class="sm" data-a="openkey" data-k="${esc(k)}">${T('Abrir','Open')}</button></div>`; }).join('')}</div>`:''}</div></main>`;
+}
+function hrsView(){
+  const list = active().slice().sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="hint">${T('Escribe las horas de cada empleado. Los de salario fijo no llevan horas. Para vacaciones, feriados, bono u otro pago toca "Editar".','Enter each employee\'s hours. Salaried employees have no hours. For vacation, holiday, bonus or other pay tap "Edit".')}</div>
+  ${list.map(e=>{ const i = inpOf(e.id), sal = isSal(e);
+    return `<div class="card emp"><div class="row"><div><div class="nm">${esc(e.name)} ${e._gone?'':''}${e.term?`<span class="pill bad">${T('Baja','Terminated')} ${fdate(e.term)}</span>`:''}${e._new?`<span class="pill warn">${T('Nuevo','New')}</span>`:''}</div>
+      <div class="meta">${sal?T('Salario','Salary'):T('Por hora','Hourly')} ${money(e.rate)}${hasExtra(i)?` · <span class="pill warn">${T('con extras','extras')}</span>`:''}</div></div>
+      <button class="sm" data-a="edit" data-id="${esc(e.id)}">${T('Editar','Edit')}</button></div>
+    <div class="fields">${sal?`<div><label>${T('Horas','Hours')}</label><input disabled placeholder="—"></div>`:`<div><label for="h-${esc(e.id)}">${T('Horas','Hours')}</label><input id="h-${esc(e.id)}" type="number" inputmode="decimal" step="any" min="0" data-i="h" data-id="${esc(e.id)}" value="${i.h??''}"></div>`}
+      <div><label for="t-${esc(e.id)}">${T('Propinas $','Tips $')}</label><input id="t-${esc(e.id)}" type="number" inputmode="decimal" step="any" min="0" data-i="t" data-id="${esc(e.id)}" value="${i.t??''}"></div></div></div>`; }).join('') || `<div class="card">${T('No hay empleados. Agrégalos en la pestaña Empleados.','No employees. Add them in the Employees tab.')}</div>`}
+  <div class="btns"><button class="pri" data-a="send">${T('Enviar por WhatsApp','Send by WhatsApp')}</button></div>
+  ${ST.msgs[ST.n+'-'+ST.y]?`<div class="btns"><button data-a="resend">${T('Ver / reenviar lo último enviado','View / resend last sent')}</button></div>`:''}`;
+}
+function empView(){
+  const list = active().slice().sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="btns" style="margin:0 0 10px"><button class="pri" data-a="addemp">+ ${T('Agregar empleado','Add employee')}</button></div>
+  ${list.map(e=>`<div class="card emp"><div class="row"><div><div class="nm">${esc(e.name)}${e.term?` <span class="pill bad">${T('Baja','Terminated')} ${fdate(e.term)}</span>`:''}${e._new?` <span class="pill warn">${T('Nuevo','New')}</span>`:''}${changed(e)?` <span class="pill warn">${T('Cambios','Changes')}</span>`:''}</div>
+    <div class="meta">${isSal(e)?T('Salario','Salary'):T('Por hora','Hourly')} ${money(e.rate)} · ${esc(e.status||'')} · Fed ${esc(e.ex)} / ${T('Estado','State')} ${esc(e.exSt)}</div></div>
+    <div style="display:flex;gap:6px"><button class="sm" data-a="edit" data-id="${esc(e.id)}">${T('Editar','Edit')}</button>${e._new&&!e._sent?`<button class="sm dng" data-a="delnew" data-id="${esc(e.id)}">${T('Eliminar','Delete')}</button>`:e.term?`<button class="sm" data-a="unterm" data-id="${esc(e.id)}">${T('Deshacer baja','Undo')}</button>`:`<button class="sm dng" data-a="term" data-id="${esc(e.id)}">${T('Baja','Terminate')}</button>`}</div></div></div>`).join('')}`;
+}
+function changed(e){ const b = ST.base.find(x=>x.id===e.id); return !!b && EDIT_F.some(k=>String(b[k]??'')!==String(e[k]??'')); }
+const selOpts = (arr, v) => arr.map(x=>`<option value="${esc(x)}" ${String(x)===String(v==null?'':v)?'selected':''}>${esc(x)}</option>`).join('');
+function editView(){
+  const e = ST.emps.find(x=>x.id===UI.edit), i = inpOf(e.id), f = (k,l,t='text',x='')=>`<div class="${x}"><label for="e-${k}">${l}</label><input id="e-${k}" data-e="${k}" type="${t}" ${t==='number'?'inputmode="decimal" step="any"':''} value="${esc(e[k]??'')}"></div>`;
+  return `<button class="sm" data-a="back">‹ ${T('Volver','Back')}</button>
+  <div class="card" style="margin-top:10px"><h2 style="margin-top:0">${esc(e.name||T('Nuevo empleado','New employee'))}</h2>
+   <div class="fields">${f('first',T('Nombre','First name'))}${f('mid',T('Segundo nombre','Middle name'))}${f('last',T('Apellidos','Last name'),'text','full')}
+    <div><label for="e-sh">${T('Tipo de pago','Pay type')}</label><select id="e-sh" data-e="sh"><option value="Hourly" ${isSal(e)?'':'selected'}>${T('Por hora (HR)','Hourly (HR)')}</option><option value="Salary" ${isSal(e)?'selected':''}>${T('Salario','Salary')}</option></select></div>
+    ${f('rate',isSal(e)?T('Salario por periodo $','Salary per period $'):T('Tarifa por hora $ (Rate)','Hourly rate $'),'number')}
+    ${f('addr',T('Dirección','Address'),'text','full')}${f('city',T('Ciudad','City'))}${f('st',T('Estado','State'))}${f('zip','Zip')}${f('phone',T('Teléfono','Phone'),'tel')}${f('cell',T('Celular','Cell'),'tel')}${f('email','Email','email','full')}
+    <div><label for="e-status">${T('Estado civil (Status)','Filing status')}</label><select id="e-status" data-e="status">${selOpts(['Single','Married','Head of Household'],e.status)}</select></div><div></div>
+    <div><label for="e-ex">${T('Exenciones federal','Federal exemptions')}</label><select id="e-ex" data-e="ex">${selOpts(EXS,e.ex)}</select></div>
+    <div><label for="e-exSt">${T('Exenciones estado','State exemptions')}</label><select id="e-exSt" data-e="exSt">${selOpts(EXS,e.exSt)}</select></div>
+    ${f('xFed',T('Retención federal extra $','Extra federal $'),'number')}${f('xSt',T('Retención estado extra $','Extra state $'),'number')}</div></div>
+  <div class="card"><h2 style="margin-top:0">${T('Pagos extra de este periodo','Extra pay this period')} (${ST.n})</h2>
+   <div class="fields"><div><label for="x-v">${T('Horas de vacaciones','Vacation hours')}</label><input id="x-v" type="number" inputmode="decimal" step="any" min="0" data-i="v" data-id="${esc(e.id)}" value="${i.v??''}"></div>
+   <div><label for="x-l">${T('Horas de feriado (Holiday)','Holiday hours')}</label><input id="x-l" type="number" inputmode="decimal" step="any" min="0" data-i="l" data-id="${esc(e.id)}" value="${i.l??''}"></div>
+   <div><label for="x-b">${T('Bono $ (Bonus)','Bonus $')}</label><input id="x-b" type="number" inputmode="decimal" step="any" data-i="b" data-id="${esc(e.id)}" value="${i.b??''}"></div>
+   <div><label for="x-o">${T('Otro $ (+ suma, − resta)','Other $ (+ add, − subtract)')}</label><input id="x-o" type="number" inputmode="decimal" step="any" data-i="o" data-id="${esc(e.id)}" value="${i.o??''}"></div></div>
+   <div class="hint">${T('Las horas de vacaciones y feriado se pagan a la tarifa del empleado.','Vacation and holiday hours are paid at the employee\'s rate.')}</div></div>
+  <div class="btns"><button class="pri" data-a="back">${T('Listo','Done')}</button>${e._new&&!e._sent?`<button class="dng" data-a="delnew" data-id="${esc(e.id)}">${T('Cancelar y eliminar','Cancel and delete')}</button>`:''}</div>`;
+}
+
+// ----- envío -----
+function buildSend(){
+  const info = periodInfo(ST.roster.freq, ST.n, ST.y), c = ST.roster.comp, rows = [], lines = [], missing = [];
+  active().slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(e=>{
+    const i = inpOf(e.id), sal = isSal(e), r = {i:e.id, nm:e.name};
+    if(!sal && i.h!==undefined && i.h!=='') r.h = +i.h; if(i.t) r.t = +i.t; if(i.v) r.v = +i.v; if(i.l) r.l = +i.l; if(i.b) r.b = +i.b; if(i.o) r.o = +i.o;
+    if(!sal && r.h===undefined && !e.term) missing.push(e.name);
+    const parts = []; if(sal) parts.push(T('salario','salary')); if(r.h!==undefined) parts.push(r.h+' '+T('hrs','hrs')); if(r.t) parts.push(T('propinas','tips')+' $'+r.t); if(r.v) parts.push(T('vacaciones','vacation')+' '+r.v+'h'); if(r.l) parts.push(T('feriado','holiday')+' '+r.l+'h'); if(r.b) parts.push('bono $'+r.b); if(r.o) parts.push(T('otro','other')+' $'+r.o);
+    if(Object.keys(r).length>2) rows.push(r); lines.push('• '+e.name+(e._new?' ('+T('NUEVO','NEW')+')':'')+': '+(parts.join(', ')||'—'));
+  });
+  const ed = {}, chl = [];
+  ST.emps.forEach(e=>{ if(e._new) return; const b = ST.base.find(x=>x.id===e.id); if(!b) return; EDIT_F.forEach(k=>{ if(String(b[k]??'')!==String(e[k]??'')){ (ed[e.id]=ed[e.id]||{})[k] = e[k]; chl.push(e.name+': '+LBL(k)+' '+(b[k]??'—')+' → '+(e[k]??'—')); } }); });
+  const nw = ST.emps.filter(e=>e._new && !e._sent).map(e=>{ const o = {t:e.id}; EDIT_F.forEach(k=>{ if(e[k]!==undefined && e[k]!=='') o[k]=e[k]; }); return o; });
+  const tm = {}; ST.emps.forEach(e=>{ if(e.term && !e._termSent) tm[e.id] = e.term; });
+  const p = {a:'datorres-horas',v:1,c:c.id,cn:c.name,f:normFreq(ST.roster.freq),n:ST.n,y:ST.y,s:info.start,e:info.end,p:info.payday,at:new Date().toISOString(),rows};
+  if(Object.keys(ed).length) p.ed = ed; if(nw.length) p.nw = nw; if(Object.keys(tm).length) p.tm = tm;
+  let msg = `*${c.name}* — ${T('Horas','Hours')}\n${T('Periodo','Period')} ${ST.n}: ${fdate(info.start)} – ${fdate(info.end)} (${T('pago','pay')} ${fdate(info.payday)})\n\n${lines.join('\n')}`;
+  if(chl.length) msg += `\n\n${T('Cambios de empleados','Employee changes')}:\n${chl.map(x=>'• '+x).join('\n')}`;
+  if(nw.length) msg += `\n\n${T('Empleados nuevos','New employees')}: ${nw.map(x=>[x.first,x.mid,x.last].filter(Boolean).join(' ')).join(', ')}`;
+  if(Object.keys(tm).length) msg += `\n\n${T('Bajas','Terminations')}: ${Object.keys(tm).map(id=>ST.emps.find(e=>e.id===id).name+' ('+fdate(tm[id])+')').join(', ')}`;
+  msg += `\n\n${T('Código (no lo borres)','Code (do not delete)')}:\nDPH1:${enc(JSON.stringify(p))}`;
+  return {msg, missing, p};
+}
+function openSheet(html){ UI.sheet = `<div class="sheet" data-a="shclose"><div class="in">${html}</div></div>`; render(); }
+function doSend(){
+  const {msg, missing, p} = buildSend(); UI.pending = {msg,p};
+  openSheet(`<h2 style="margin-top:0">${T('Revisa antes de enviar','Review before sending')}</h2>
+   ${missing.length?`<div class="card" style="border-color:#f1c98a;background:#fff8ec"><b>${T('Sin horas','No hours')}:</b> ${esc(missing.join(', '))}<div class="hint">${T('Si no trabajaron, puedes enviar así.','If they did not work you can send as is.')}</div></div>`:''}
+   <textarea readonly id="msg">${esc(msg)}</textarea>
+   <div class="btns"><button class="pri" data-a="wa">${T('Abrir WhatsApp','Open WhatsApp')}</button><button data-a="copy">${T('Copiar mensaje','Copy message')}</button>${navigator.canShare?`<button data-a="share">${T('Compartir como archivo','Share as file')}</button>`:''}<button data-a="shclose2">${T('Cancelar','Cancel')}</button></div>
+   <div class="hint">${T('Se abre WhatsApp con el mensaje ya escrito; solo elige el contacto de la oficina y presiona enviar. Si el mensaje no cabe, usa "Compartir como archivo".','WhatsApp opens with the message ready; just choose the office contact and press send. If the message is too long, use "Share as file".')}</div>`);
+}
+function markSent(){
+  const k = ST.n+'-'+ST.y; ST.sent[k] = new Date().toISOString(); ST.msgs[k] = UI.pending.msg;
+  // lo enviado pasa a ser la base: ya no se vuelve a reportar como cambio
+  ST.base = clone(ST.emps.filter(e=>!e._new)); ST.emps.forEach(e=>{ if(e._new) e._sent = true; if(e.term) e._termSent = true; });
+  save();
+}
+function waUrl(msg){ const n = String(ST.roster.wa||'').replace(/\D/g,''); return 'https://wa.me/'+n+'?text='+encodeURIComponent(msg); }
+
+// ----- eventos -----
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-a]'); if(!b) return; const a = b.dataset.a;
+  if(a==='shclose'){ if(ev.target!==b) return; UI.sheet=null; return render(); }
+  if(a==='shclose2'){ UI.sheet=null; return render(); }
+  if(a==='lang'){ LANG = LANG==='en'?'es':'en'; localStorage.setItem('dh-lang',LANG); document.documentElement.lang=LANG; return render(); }
+  if(a==='view'){ UI.view=b.dataset.v; UI.edit=null; return render(); }
+  if(a==='pstep'){ const d=+b.dataset.d; ST.n = Math.max(1,Math.min(maxPeriods(ST.roster.freq), ST.n+d)); save(); return render(); }
+  if(a==='edit'){ UI.ret=UI.view; UI.view='emp'; UI.edit=b.dataset.id; render(); return window.scrollTo(0,0); }
+  if(a==='back'){ UI.edit=null; if(UI.ret){ UI.view=UI.ret; UI.ret=null; } save(); render(); return window.scrollTo(0,0); }
+  if(a==='delnew'){ const e = ST.emps.find(x=>x.id===b.dataset.id); if(e && confirm(T('¿Eliminar a ','Delete ')+(e.name||T('este empleado nuevo','this new employee'))+'?')){ ST.emps = ST.emps.filter(x=>x.id!==e.id); Object.values(ST.inp).forEach(p=>delete p[e.id]); UI.edit=null; UI.ret=null; save(); render(); window.scrollTo(0,0); } return; }
+  if(a==='term'){ const e = ST.emps.find(x=>x.id===b.dataset.id); if(confirm(T('¿Dar de baja a ','Terminate ')+e.name+'?')){ e.term = todayISO(); save(); render(); } return; }
+  if(a==='unterm'){ const e = ST.emps.find(x=>x.id===b.dataset.id); if(!e._termSent){ delete e.term; save(); render(); } else toast(T('La baja ya se envió; avisa a la oficina.','The termination was already sent; tell the office.')); return; }
+  if(a==='addemp'){ ST.seq++; const e = {id:'NEW'+ST.seq, _new:true, first:'', mid:'', last:'', sh:'Hourly', rate:'', addr:'', city:'', st:'UT', zip:'', phone:'', cell:'', email:'', status:'Single', ex:1, exSt:1, xFed:'', xSt:'', name:''}; ST.emps.push(e); UI.ret=null; UI.edit = e.id; save(); render(); return window.scrollTo(0,0); }
+  if(a==='send') return doSend();
+  if(a==='resend'){ UI.pending = {msg:ST.msgs[ST.n+'-'+ST.y]}; return openSheet(`<h2 style="margin-top:0">${T('Último envío de este periodo','Last send for this period')}</h2><textarea readonly id="msg">${esc(UI.pending.msg)}</textarea><div class="btns"><button class="pri" data-a="wa">${T('Abrir WhatsApp','Open WhatsApp')}</button><button data-a="copy">${T('Copiar mensaje','Copy message')}</button><button data-a="shclose2">${T('Cerrar','Close')}</button></div>`); }
+  if(a==='wa'){ const w = window.open(waUrl(UI.pending.msg), '_blank'); if(UI.pending.p){ markSent(); UI.sheet=null; render(); } if(!w) location.href = waUrl(UI.pending.msg); return; }
+  if(a==='copy'){ try{ await navigator.clipboard.writeText(UI.pending.msg); }catch(e){ const t=$('#msg'); t.select(); document.execCommand('copy'); } toast(T('Mensaje copiado. Pégalo en WhatsApp.','Message copied. Paste it in WhatsApp.')); if(UI.pending.p){ markSent(); } return; }
+  if(a==='share'){ const f = new File([UI.pending.msg], 'Horas-'+ST.roster.comp.name.replace(/[^\w ]+/g,'')+'-P'+ST.n+'.txt', {type:'text/plain'}); try{ if(navigator.canShare({files:[f]})){ await navigator.share({files:[f], text:ST.roster.comp.name}); if(UI.pending.p){ markSent(); UI.sheet=null; render(); } } else toast(T('Este dispositivo no puede compartir archivos.','This device cannot share files.')); }catch(e){} return; }
+  if(a==='menu'){ return openSheet(`<h2 style="margin-top:0">${esc(ST.roster.comp.name)}</h2><div class="btns" style="flex-direction:column">${keys().length>1?`<button data-a="switch">${T('Cambiar de empresa','Switch company')}</button>`:''}<button data-a="newroster">${T('Cargar archivo nuevo de la oficina','Load a new file from the office')}</button><button data-a="clearper" class="dng">${T('Borrar horas de este periodo','Clear this period\'s hours')}</button><button data-a="shclose2">${T('Cerrar','Close')}</button></div>`); }
+  if(a==='switch'){ UI.sheet=null; ST=null; return render(); }
+  if(a==='newroster'){ UI.sheet=null; ST=null; return render(); }
+  if(a==='clearper'){ if(confirm(T('¿Borrar las horas de este periodo?','Clear this period\'s hours?'))){ delete ST.inp[ST.n+'-'+ST.y]; delete ST.sent[ST.n+'-'+ST.y]; UI.sheet=null; save(); render(); } return; }
+  if(a==='openkey'){ loadKey(b.dataset.k); return render(); }
+  if(a==='loadpaste'){ const t = ($('#rp').value||'').trim(); try{ const m = /DPR1:([A-Za-z0-9_-]+)/.exec(t); startRoster(m ? JSON.parse(dec(m[1])) : JSON.parse(t)); render(); }catch(e){ toast(e.message&&e.message.length<90?e.message:T('No se entendió el código.','Could not read the code.')); } return; }
+});
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  if(el.dataset.i){ const o = inpOf(el.dataset.id); if(el.value==='') delete o[el.dataset.i]; else o[el.dataset.i] = el.value; save(); }
+  else if(el.dataset.e){ const e = ST.emps.find(x=>x.id===UI.edit), k = el.dataset.e; let v = el.value;
+    if(k==='rate'||k==='xFed'||k==='xSt') v = v===''?'':+v; else if(k==='ex'||k==='exSt') v = v==='Exempt'?'Exempt':+v;
+    e[k] = v; e.name = fullName(e); save(); if(el.tagName==='SELECT' && (k==='sh')) render(); }
+});
+document.addEventListener('change', ev => {
+  const el = ev.target; if(el.id==='rf' && el.files[0]){ const r = new FileReader(); r.onload = () => { try{ startRoster(JSON.parse(r.result)); render(); }catch(e){ toast(e.message); } }; r.readAsText(el.files[0]); }
+});
+window.addEventListener('hashchange', boot);
+boot();
+</script></body></html>
