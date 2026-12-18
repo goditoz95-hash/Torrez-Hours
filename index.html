@@ -131,7 +131,7 @@ function loadScreen(){
   const ks = keys();
   return `<main><div class="wrap"><div class="card"><h2 style="margin-top:0">Datorres Horas</h2>
    <p>${T('Carga el archivo de tu empresa que te mandó la oficina de nómina (termina en .json), o abre el enlace que te enviaron.','Load your company file from the payroll office (ends in .json), or open the link they sent you.')}</p>
-   <input type="file" id="rf" accept=".json,application/json"><div class="hint">${T('También puedes pegar el código aquí:','You can also paste the code here:')}</div><textarea id="rp" style="min-height:80px"></textarea>
+   <input type="file" id="rf"><div class="hint">${T('También puedes pegar el código aquí:','You can also paste the code here:')}</div><textarea id="rp" style="min-height:80px"></textarea>
    <div class="btns"><button class="pri" data-a="loadpaste">${T('Cargar','Load')}</button></div></div>
    ${ks.length?`<div class="card"><b>${T('Empresas guardadas en este dispositivo','Companies saved on this device')}</b>${ks.map(k=>{ let n=k; try{ n = JSON.parse(localStorage.getItem(dk(k))).roster.comp.name; }catch(e){} return `<div class="row" style="margin-top:8px"><span>${esc(n)}</span><button class="sm" data-a="openkey" data-k="${esc(k)}">${T('Abrir','Open')}</button></div>`; }).join('')}</div>`:''}</div></main>`;
 }
@@ -241,7 +241,11 @@ document.addEventListener('click', async ev => {
   if(a==='newroster'){ UI.sheet=null; ST=null; return render(); }
   if(a==='clearper'){ if(confirm(T('¿Borrar las horas de este periodo?','Clear this period\'s hours?'))){ delete ST.inp[ST.n+'-'+ST.y]; delete ST.sent[ST.n+'-'+ST.y]; UI.sheet=null; save(); render(); } return; }
   if(a==='openkey'){ loadKey(b.dataset.k); return render(); }
-  if(a==='loadpaste'){ const t = ($('#rp').value||'').trim(); try{ const m = /DPR1:([A-Za-z0-9_-]+)/.exec(t); startRoster(m ? JSON.parse(dec(m[1])) : JSON.parse(t)); render(); }catch(e){ toast(e.message&&e.message.length<90?e.message:T('No se entendió el código.','Could not read the code.')); } return; }
+  if(a==='loadpaste'){ const t = ($('#rp').value||'').trim(); try{
+      const lk = /[#&]r=(z?)([A-Za-z0-9_-]+)/.exec(t), m = /DPR1:([A-Za-z0-9_-]+)/.exec(t);
+      if(/^(file|https?):\/\//i.test(t) && !lk) throw new Error(T('Eso es la dirección de un archivo, no su contenido. Toca "Choose File" y elige el archivo, o pide a la oficina un enlace nuevo.','That is a file address, not its contents. Tap "Choose File" and pick the file, or ask the office for a new link.'));
+      startRoster(lk ? JSON.parse(lk[1] ? await inflate(lk[2]) : dec(lk[2])) : m ? JSON.parse(dec(m[1])) : JSON.parse(t)); render();
+    }catch(e){ toast(e instanceof SyntaxError ? T('No se entendió lo que pegaste. Usa "Choose File" o pide un enlace nuevo a la oficina.','Could not read what you pasted. Use "Choose File" or ask the office for a new link.') : String(e.message||'').slice(0,160)); } return; }
 });
 document.addEventListener('input', ev => {
   const el = ev.target;
